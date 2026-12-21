@@ -1,0 +1,25 @@
+# Environnements virtuels
+venv/
+.venv/
+
+# Fichiers Python temporaires
+__pycache__/
+*.pyc
+
+# Sauvegardes automatiques Jupyter
+.ipynb_checkpoints/
+
+# Modèles entraînés
+*.pkl
+*.joblib
+
+# MLflow
+mlruns/
+mlartifacts/
+mlflow.db
+
+# Variables sensibles
+.env
+
+# Fichiers système macOS
+.DS_Store
