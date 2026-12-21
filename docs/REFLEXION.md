@@ -66,3 +66,57 @@ Trois contrôles permettent de repérer rapidement une différence de reproducti
 3. Après rechargement du pipeline, les cinq premières prédictions de validation doivent correspondre à celles du Random Forest avant sauvegarde, à l'arrondi numérique près.
 
 Le clonage ne fournit ni l'environnement Python ni les fichiers du modèle. Même avec les mêmes versions de bibliothèques et une graine fixe, de petits écarts numériques restent possibles d'une machine à l'autre.
+
+## TP3 — Suivi des essais avec MLflow
+
+### 1. Quel modèle retenir et comment le prouver ?
+
+Nous retenons **le Random Forest de l’essai 2**. Sur les 5 842 observations de validation, il se trompe en moyenne de **95,72 places**, soit **7,50 places de moins** que la forêt limitée à une profondeur de 10. Les deux forêts utilisent 100 arbres et la même graine aléatoire (`random_state=42`).
+
+Nous avons choisi la MAE avant de consulter les résultats du test, car elle mesure directement l’erreur moyenne en places. Le 21 décembre 2026, [lire_runs.py](../training/lire_runs.py) a classé les essais de l’expérience `smart-parking` par `mae_val` croissante. La MedAE indique l’erreur absolue médiane.
+
+| Essai | MAE (places) ↓ | RMSE (places) ↓ | MedAE (places) ↓ | R² ↑ |
+|---|---:|---:|---:|---:|
+| **2 · Random Forest, profondeur libre** | **95,72** | **165,66** | **47,23** | **0,9526** |
+| 3 · Random Forest, profondeur limitée à 10 | 103,22 | 170,96 | 60,37 | 0,9495 |
+| 1 · Régression linéaire | 203,56 | 330,71 | 125,07 | 0,8111 |
+
+Nous avons réservé le test à la configuration retenue. Sur les 7 040 observations suivantes, sa MAE passe à **113,84 places** (+18,12), sa RMSE atteint 204,52 places, sa MedAE 52,72 places et son R² 0,9266.
+
+Le quatrième run, [`essai-auto`](../training/train_autolog.py), reprend les réglages de l’essai 2 et retrouve les mêmes R² en validation et en test. MLflow enregistre automatiquement 46 paramètres et 7 métriques. Sa MAE de 57,18 places concerne **l’entraînement**. Ce run ne contient pas de `mae_val`, ce qui explique pourquoi le classement comporte trois lignes.
+
+### 2. Peut-on retrouver exactement le modèle de l’essai 1 ?
+
+**Oui, pour la régression linéaire enregistrée au TP3.** MLflow conserve le prétraitement et le modèle entraîné dans un même pipeline. L’identifiant du run permet de le recharger sans refaire l’entraînement. L’objet initial du notebook TP1, lui, n’avait pas été sauvegardé.
+
+Nous avons exécuté ce contrôle depuis la racine du projet, avec la base locale qui contient ce run.
+
+```python
+import mlflow.sklearn
+from training.train_mlflow import VARIABLES, preparer_donnees
+
+mlflow.set_tracking_uri("sqlite:///mlflow.db")
+run_id = "16376df42edd4483955b1878904a92c0"
+pipeline = mlflow.sklearn.load_model(f"runs:/{run_id}/model")
+_, validation, _ = preparer_donnees()
+print(round(pipeline.predict(validation[VARIABLES].head(1))[0], 2))
+```
+
+Pour le parking `BHMBCCMKT01`, le lundi 21 novembre 2016 à 8 h, la régression retrouve **591,97 places libres**. Cette estimation dépasse la capacité de 577 places. Sur le même relevé, [charger_modele.py](../registry/charger_modele.py) recharge l’essai 2 et prédit **533,81 places**, pour **551 observées**.
+
+### 3. Un autre binôme peut-il reproduire nos résultats ?
+
+**En partie.** Git fournit le CSV et les scripts. MLflow conserve les paramètres ainsi que les versions de Python et des bibliothèques dans `python_env.yaml` et `requirements.txt` associés au modèle. Notre environnement utilisait Python 3.13.9, MLflow 3.19.0 et scikit-learn 1.7.2.
+
+Pour vérifier la procédure, nous avons copié [les scripts et le CSV du commit `3105f42`](https://github.com/ferdaous-bt/mlops-smart-parking/tree/3105f420a8c14af4e3f43aaf5d0953bdfa4e8e07) dans un dossier vide. Avec [l’environnement du projet](../README.md#2-préparer-python) et MLflow installés, nous avons exécuté les quatre commandes depuis la racine de cette copie.
+
+```bash
+python training/train_mlflow.py
+python training/train_autolog.py
+python training/lire_runs.py
+python registry/charger_modele.py
+```
+
+**Résultat du contrôle sur la même machine** — Les quatre nouveaux runs ont des identifiants différents. Nous avons retrouvé le même classement, les mêmes scores arrondis et la prédiction de 533,81 places. Sur une autre machine, il faut remplacer l’identifiant de l’exemple ci-dessus par celui du nouveau run de l’essai 1.
+
+Pour récupérer les objets entraînés d’origine, il faut accéder à la base `mlflow.db` et aux fichiers de `mlruns/`, exclus de Git, ou utiliser un serveur MLflow partagé. Un environnement Docker permettrait de mieux maîtriser les écarts entre machines.
