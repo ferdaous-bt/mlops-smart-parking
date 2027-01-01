@@ -1,4 +1,4 @@
-"""TP3, étape 7. Enregistrer automatiquement le pipeline de l'essai 2."""
+"""Enregistrer automatiquement le pipeline Random Forest de Smart Parking dans MLflow."""
 
 import mlflow
 import mlflow.sklearn
