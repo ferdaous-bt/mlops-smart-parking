@@ -14,7 +14,11 @@ base = racine / "mlflow.db"
 
 # 2. Charger le champion une seule fois au démarrage.
 if not base.is_file():
-    raise RuntimeError("Base MLflow absente. Vérifie les runs du TP3.")
+    raise RuntimeError(
+        "Base MLflow introuvable. Depuis la racine du projet Smart Parking, "
+        "lance d'abord 'python training/train_mlflow.py', puis "
+        "'python registry/register_model.py' avant de redémarrer l'API."
+    )
 
 mlflow.set_tracking_uri(f"sqlite:///{base.as_posix()}")
 pipeline = mlflow.sklearn.load_model("models:/smart-parking-model@champion")
